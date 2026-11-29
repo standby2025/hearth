@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.hearth.app</string>
+  <key>CFBundleName</key><string>Hearth</string>
+  <key>CFBundleDisplayName</key><string>Hearth</string>
+  <key>CFBundleExecutable</key><string>Hearth</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Hearth · 家的中心</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Hearth 需要访问局域网里的设备（比如 LG 电视）来执行你的指令。</string>
+</dict>
+</plist>

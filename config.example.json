@@ -1,0 +1,21 @@
+{
+  "bemfa": {
+    "uid": "你的巴法云私钥（32 位十六进制，在巴法云控制台首页）",
+    "host": "bemfa.com",
+    "port": 9501
+  },
+  "devices": [
+    {
+      "type": "lgtv",
+      "name": "LG 电视",
+      "ip": "192.168.1.50",
+      "mac": "aa:bb:cc:dd:ee:ff",
+      "wake_timeout": 30,
+      "lgtv_path": "",
+      "inputs": [
+        { "id": "1", "name": "PC", "symbol": "desktopcomputer", "topics": ["pc1006", "pc2006"] },
+        { "id": "2", "name": "MacBook", "symbol": "laptopcomputer", "topics": ["mac1006"] }
+      ]
+    }
+  ]
+}

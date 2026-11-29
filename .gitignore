@@ -1,0 +1,12 @@
+# 构建产物
+app/build/
+# 本机签名身份（见 app/build.sh）
+app/.signing-identity
+# 本地运行时 / 密钥（实际配置在 ~/Library/Application Support/Hearth）
+config.json
+*client-key*
+.env
+.venv/
+*.log
+__pycache__/
+.DS_Store
