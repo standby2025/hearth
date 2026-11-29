@@ -41,7 +41,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 cp "$BUILD/tmp/icon_1024.png" "$BUILD/icon_1024.png"
 
 swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos15.0 -O \
-  -o "$APP/Contents/MacOS/Hearth" "$HERE/HearthApp.swift" "$HERE/HearthGlyph.swift"
+  -o "$APP/Contents/MacOS/Hearth" "$HERE/HearthApp.swift" "$HERE/HearthGlyph.swift" "$HERE/Updater.swift"
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
 "$HERE/stamp-version.sh" "$ROOT" "$APP/Contents/Info.plist"  # 版本号来自 VERSION + git，见 stamp-version.sh
 codesign --force --options runtime -s "$IDENTITY" "$APP"
@@ -51,6 +51,9 @@ rm -rf "$BUILD/tmp"
 mkdir -p "$RUNTIME/devices"
 cp "$ROOT/bridge/hearth_bridge.py" "$RUNTIME/hearth_bridge.py"
 cp "$ROOT/bridge/devices/lgtv.py" "$RUNTIME/devices/lgtv.py"
+# 检查更新 / 一键更新用：更新脚本（先写临时文件再改名，正在跑的更新不会读到半个文件）和源码目录的位置
+cp "$ROOT/scripts/update.sh" "$RUNTIME/update.sh.tmp" && chmod +x "$RUNTIME/update.sh.tmp" && mv -f "$RUNTIME/update.sh.tmp" "$RUNTIME/update.sh"
+print -r -- "$ROOT" > "$RUNTIME/source-path"
 if [[ ! -x $RUNTIME/.venv/bin/python ]]; then
   echo "创建 Python 虚拟环境：$RUNTIME/.venv"
   if command -v uv >/dev/null; then uv venv -q --python 3.12 "$RUNTIME/.venv"; else python3 -m venv "$RUNTIME/.venv"; fi
