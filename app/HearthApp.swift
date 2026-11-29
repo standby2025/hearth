@@ -12,6 +12,28 @@ let runtimeDir = FileManager.default.homeDirectoryForCurrentUser
 let configURL = runtimeDir.appendingPathComponent("config.json")
 let bridgeConfigErrorExit: Int32 = 3
 
+/// 编译时由 build.sh 写进 Info.plist 的版本信息（见 app/stamp-version.sh）
+struct AppVersion {
+    let version: String  // VERSION 文件，如 0.1.0
+    let build: String    // git rev-list --count HEAD
+    let commit: String   // 短 hash，可能带 -dirty
+
+    static let current: AppVersion = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        func value(_ key: String) -> String {
+            let s = (info[key] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            return s.isEmpty ? "unknown" : s
+        }
+        return AppVersion(version: value("CFBundleShortVersionString"), build: value("CFBundleVersion"),
+                          commit: value("HearthGitCommit"))
+    }()
+
+    /// 版本 0.1.0 (42 · abc1234)
+    var full: String { "版本 \(version) (\(build) · \(commit))" }
+    /// Hearth 0.1.0 · abc1234
+    var short: String { "Hearth \(version) · \(commit)" }
+}
+
 // MARK: - Config
 
 struct HearthConfig: Codable, Equatable {
@@ -375,6 +397,12 @@ struct DashboardView: View {
                     .buttonStyle(.borderless)
             }
             .font(.callout)
+            Text(AppVersion.current.short)
+                .font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, -8)
+                .help(AppVersion.current.full)
+                .textSelection(.enabled)
         }
         .padding(16)
         .frame(width: 344)
@@ -606,6 +634,12 @@ struct SettingsView: View {
                     } footer: {
                         Text("每个输入口可以绑定多个巴法云主题（逗号分隔），对小爱说「打开 + 主题昵称」就会切过去。")
                             .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("关于") {
+                    LabeledContent("Hearth") {
+                        Text(AppVersion.current.full).monospacedDigit().textSelection(.enabled)
                     }
                 }
             }

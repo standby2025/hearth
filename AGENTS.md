@@ -25,6 +25,7 @@ Hearth 是用户自己的"家居控制中心"（类似一个极简的 Home Assis
 | 后台桥 | `bridge/hearth_bridge.py` | paho-mqtt 订阅巴法云主题；调用设备控制器；和 App 之间走 stdin/stdout |
 | LG 控制器 | `bridge/devices/lgtv.py` | SSAP over `wss://<ip>:3001` + Wake-on-LAN。配置全来自环境变量 |
 | 构建 | `app/build.sh` | 编译、签名、装到 `/Applications`、同步运行目录、建 venv |
+| 版本号 | `VERSION`、`app/stamp-version.sh` | `VERSION` 是版本号唯一来源；`build.sh` 调 `stamp-version.sh` 把版本、构建号（`git rev-list --count HEAD`）、短 hash（`HearthGitCommit`，有未提交改动加 `-dirty`）写进 Info.plist，不在 git 里时写 `unknown`。`app/Info.plist` 里的版本键只是占位 |
 
 ### 运行目录 `~/Library/Application Support/Hearth/`
 

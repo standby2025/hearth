@@ -8,8 +8,10 @@
   <key>CFBundleExecutable</key><string>Hearth</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <!-- 下面三个版本键由 build.sh（stamp-version.sh）在编译时按 VERSION 文件和 git 改写 -->
+  <key>CFBundleShortVersionString</key><string>unknown</string>
+  <key>CFBundleVersion</key><string>unknown</string>
+  <key>HearthGitCommit</key><string>unknown</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHumanReadableCopyright</key><string>Hearth · 家的中心</string>

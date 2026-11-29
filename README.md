@@ -53,6 +53,8 @@ git clone <this repo> hearth && cd hearth
 
 **关于签名**：macOS 按签名记住 App 的「本地网络」「通知」授权。临时签名（ad-hoc）每次编译身份都会变，重新编译后要重新授权。`scripts/create-signing-identity.sh` 会生成一个只在本机使用的自签证书 `Hearth Local Signing`，`build.sh` 自动用它。也可以用环境变量 `HEARTH_SIGN_IDENTITY` 或 `app/.signing-identity` 文件指定别的证书。
 
+版本号在仓库根目录的 `VERSION` 文件里。编译时 `build.sh` 会把版本、构建号（提交数）和 commit 写进 App，设置窗口的「关于」和菜单栏面板底部都能看到，例如 `版本 0.1.0 (42 · abc1234)`；有未提交的改动时 commit 后面带 `-dirty`，不在 git 仓库里编译时显示 `unknown`。
+
 首次启动会请求两个权限，都要允许：**通知**、**本地网络**。没有弹窗的话去「系统设置 → 隐私与安全性 → 本地网络 / 通知」里打开 Hearth。
 
 ## 配置
@@ -91,12 +93,14 @@ app/                    SwiftUI 菜单栏 App
   HearthGlyph.swift     标志图形（App 图标和菜单栏图标共用）
   make_icon.swift       生成 App 图标
   build.sh              编译、签名、安装、准备运行目录
+  stamp-version.sh      把版本号写进 Info.plist（build.sh 调用）
 bridge/
   hearth_bridge.py      后台桥：巴法云 MQTT ↔ 设备
   devices/lgtv.py       LG webOS 电视控制（SSAP + Wake-on-LAN）
 scripts/
   create-signing-identity.sh
 config.example.json
+VERSION                 版本号
 ```
 
 开发备注：只用命令行工具链编译时没有 SwiftUI 的宏插件，所以视图里用 `@StateObject` + `ObservableObject`，没有用 `@State`。

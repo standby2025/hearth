@@ -43,6 +43,7 @@ cp "$BUILD/tmp/icon_1024.png" "$BUILD/icon_1024.png"
 swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos15.0 -O \
   -o "$APP/Contents/MacOS/Hearth" "$HERE/HearthApp.swift" "$HERE/HearthGlyph.swift"
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
+"$HERE/stamp-version.sh" "$ROOT" "$APP/Contents/Info.plist"  # 版本号来自 VERSION + git，见 stamp-version.sh
 codesign --force --options runtime -s "$IDENTITY" "$APP"
 rm -rf "$BUILD/tmp"
 
