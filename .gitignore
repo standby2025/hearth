@@ -10,3 +10,5 @@ config.json
 *.log
 __pycache__/
 .DS_Store
+# 本机交接笔记（见 AGENTS.md）
+AGENTS.local.md
