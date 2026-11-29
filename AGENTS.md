@@ -25,10 +25,13 @@ Hearth 是用户自己的"家居控制中心"（类似一个极简的 Home Assis
 | 后台桥 | `bridge/hearth_bridge.py` | paho-mqtt 订阅巴法云主题；调用设备控制器；和 App 之间走 stdin/stdout |
 | LG 控制器 | `bridge/devices/lgtv.py` | SSAP over `wss://<ip>:3001` + Wake-on-LAN。配置全来自环境变量 |
 | 构建 | `app/build.sh` | 编译、签名、装到 `/Applications`、同步运行目录、建 venv |
+| 检查更新 / 一键更新 | `app/Updater.swift`、`scripts/update.sh` | 见下面「检查更新与一键更新」。`scripts/test-update.sh` 是它的离线测试 |
+| 版本号 | `VERSION`、`app/stamp-version.sh` | `VERSION` 是版本号唯一来源；`build.sh` 调 `stamp-version.sh` 把版本、构建号（`git rev-list --count HEAD`）、短 hash（`HearthGitCommit`，有未提交改动加 `-dirty`）写进 Info.plist，不在 git 里时写 `unknown`。`app/Info.plist` 里的版本键只是占位 |
 
 ### 运行目录 `~/Library/Application Support/Hearth/`
 
 `config.json`（唯一的配置来源，600）、`hearth_bridge.py`、`devices/lgtv.py`、`.venv/`、`lgtv-client-key`（配对密钥，600）、`hearth_bridge.log`。
+更新相关：`update.sh`（`scripts/update.sh` 的副本）、`source-path`（源码目录的绝对路径，`build.sh` 每次写入）、`update.log`、`update-status`（更新进行中/失败/成功，App 读完就删）。
 `build.sh` 只覆盖代码文件，**绝不能覆盖 `config.json`、密钥和日志**。
 
 ### config.json
@@ -63,6 +66,31 @@ App 端模型是 `HearthConfig`（Codable，`key: UUID` 只用于列表、不写
 - 日志只写 stderr 和 `hearth_bridge.log`，**stdout 只能输出 JSON 事件**。
 - App 的重启规则：退出码 3 → 不重启（等用户改配置）；保存设置 → 先关 stdin、等旧进程退出、再立刻起新进程；其它退出 → 5 秒后重启。
 
+## 检查更新与一键更新
+
+**不下载预编译的 App**：换签名的二进制会让「本地网络」授权悄悄失效（约束 3）。「更新」= 在本机源码目录里快进到新的版本 tag，再用固定证书跑 `build.sh`。
+
+- 更新来源是 `origin` 上的 `vX.Y.Z` tag（`git fetch --tags`），只有比 App 自己的版本（`CFBundleShortVersionString`）新才算有更新；`v1.0.0-rc1` 这类不认。合到 main 但没打 tag 的提交不会推给用户。
+- App 启动时检查一次，之后每小时看一下是否距上次检查满 24 小时；设置「关于」里可以关掉自动检查、手动检查。自动检查发现新版本时弹通知（同一版本只弹一次），面板显示「有新版本 x.y.z」和「更新」。**不自动安装**。开关、上次检查时间、已通知的版本都在 UserDefaults（`local.hearth.app`），不进 `config.json`。
+- 点「更新」：先跑 `update.sh preflight`（只读：工作区干净——包括没有未跟踪的文件、在 main 上、能快进到 tag），不满足就在界面上说明原因并停下。满足才用 `posix_spawn` + `POSIX_SPAWN_SETSID` + `POSIX_SPAWN_CLOEXEC_DEFAULT` 启动 `update.sh run`：新会话、只继承 0/1/2（**不能让它继承后台桥的 stdin 管道**，否则 App 退出时桥收不到 EOF，新 App 再起一个桥就会互踢）。
+- `update.sh run` 先复制自己到临时文件再执行（`git merge` 和 `build.sh` 都会改写脚本本身），再做一次 preflight，`git merge --ff-only <tag>`，然后 `./app/build.sh`——单桥进程的「先退出 App → 等待 → 安装 → 再启动」顺序完全由 `build.sh` 负责，更新流程不绕过它。最后确认装好的版本对、旧 pid 已退出、新 App 已启动，才写 `state=succeeded`。失败写 `state=failed` 和原因；如果 App 已经被退出却没装上新的，会把旧的重新打开。
+- App 更新期间每 2 秒读 `update-status`；启动时也读一次，显示上次更新失败的原因（`running` 但进程已不在 = 中断，也按失败显示）。
+- 实测（2026-11，用一个临时的 hardened runtime 探针 App 经 `open` 启动）：普通 `Process`、`posix_spawn`+SETSID、`nohup` 三种方式起的子进程在 App 被 `osascript quit` 后都活着（被 launchd 收养），子进程里的 `osascript -e 'quit app …'` 也能退出这个 App（返回 0）。现在用 SETSID 是为了保险，不依赖这个行为。
+- App 是从 launchd 启动的，PATH 很短：`update.sh run` 会把 `/opt/homebrew/bin`、`/usr/local/bin`、`~/.local/bin` 加到 PATH 前面，`build.sh` 才能找到 `uv`。
+- 源码目录在「桌面」「文稿」等受保护的位置时，App 第一次检查更新时系统会弹窗问 Hearth 能否访问该文件夹，要允许。
+- 测试：`./scripts/test-update.sh`（临时目录里的本地 bare 仓库 + 假 `build.sh` + 假进程名，不联网、不碰运行目录和 `/Applications`）。
+
+## 发布流程
+
+由**仓库所有者**发布；agent 只有在所有者明确要求时才打 tag，**测试用的 tag 绝对不要推到 GitHub**（会推给所有用户）。
+
+1. 要发布的改动都已经合进 main，并且用 `open /Applications/Hearth.app` 实测过。
+2. 在一个提交里只改 `VERSION`（如 `0.1.0` → `0.2.0`），按普通流程合进 main。
+3. 在 main 上那个提交处打 tag，tag 名 = `v` + `VERSION` 的内容：`git switch main && git pull --ff-only && git tag v0.2.0 && git push origin v0.2.0`。
+4. 推送 tag 之后，各台机器上的 Hearth 最晚 24 小时内会提示更新。
+
+tag 和 `VERSION` 必须一致：不一致时更新会在安装后报「装好的 App 版本是 …」失败。已推送的 tag 不要移动或删除，有问题就发下一个版本号。
+
 ## 必须遵守的约束（踩过的坑）
 
 1. **同一个巴法云私钥只能有一个 MQTT 连接。** client_id = 私钥，第二个连接会把第一个踢掉，表现为来回掉线。任何时候只能跑一个 `hearth_bridge.py`：调试前先退出 App；重启必须"先停后起"。检查：`pgrep -fl hearth_bridge.py`。
@@ -88,7 +116,10 @@ App 端模型是 `HearthConfig`（Codable，`key: UUID` 只用于列表、不写
 
 ```sh
 # 只做类型检查（快）
-swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos15.0 -typecheck app/HearthApp.swift app/HearthGlyph.swift
+swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos15.0 -typecheck app/HearthApp.swift app/HearthGlyph.swift app/Updater.swift
+
+# 检查更新 / 拒绝更新 / 执行更新的离线测试（不联网、不安装）
+./scripts/test-update.sh
 
 # 编译 + 安装 + 启动
 ./app/build.sh

@@ -53,6 +53,8 @@ git clone <this repo> hearth && cd hearth
 
 **关于签名**：macOS 按签名记住 App 的「本地网络」「通知」授权。临时签名（ad-hoc）每次编译身份都会变，重新编译后要重新授权。`scripts/create-signing-identity.sh` 会生成一个只在本机使用的自签证书 `Hearth Local Signing`，`build.sh` 自动用它。也可以用环境变量 `HEARTH_SIGN_IDENTITY` 或 `app/.signing-identity` 文件指定别的证书。
 
+版本号在仓库根目录的 `VERSION` 文件里。编译时 `build.sh` 会把版本、构建号（提交数）和 commit 写进 App，设置窗口的「关于」和菜单栏面板底部都能看到，例如 `版本 0.1.0 (42 · abc1234)`；有未提交的改动时 commit 后面带 `-dirty`，不在 git 仓库里编译时显示 `unknown`。
+
 首次启动会请求两个权限，都要允许：**通知**、**本地网络**。没有弹窗的话去「系统设置 → 隐私与安全性 → 本地网络 / 通知」里打开 Hearth。
 
 ## 配置
@@ -73,6 +75,19 @@ git clone <this repo> hearth && cd hearth
 4. 把巴法云控制台首页的 **私钥** 填进 Hearth 设置，在「输入口与语音口令」里把主题填到对应的输入口。
 5. 对小爱说「打开 台式机」。「关闭 XX」目前不做任何操作。
 
+## 版本和更新
+
+设置窗口的「关于」和菜单栏面板底部显示当前版本，例如 `版本 0.1.0 (42 · abc1234)`：`0.1.0` 来自仓库根目录的 `VERSION`，`42` 是提交数，`abc1234` 是 commit（有未提交的改动时带 `-dirty`，不在 git 仓库里编译时显示 `unknown`）。
+
+Hearth 不下载预编译的 App——换了签名，「本地网络」授权会悄悄失效。更新是在你本机的源码目录里拉新代码、再用你自己的证书重新编译：
+
+- **检查更新**：启动时检查一次，之后每 24 小时一次，看 GitHub 上有没有比当前版本新的 `v*` tag（例如 `v0.2.0`）。设置「关于」里可以关掉自动检查，也可以手动点「检查更新」。只有打了版本 tag 的才算新版本。
+- **发现新版本**：弹一条通知，菜单栏面板显示「有新版本 x.y.z」和「更新」按钮。不会自动安装。
+- **点「更新」**：Hearth 先检查源码目录（就是你运行 `./app/build.sh` 的那个目录）——没有未提交的改动或未跟踪的文件、在 `main` 分支上、能快进到新版本。任何一项不满足都会停下并告诉你原因，不会动你的代码。满足的话，它会在后台执行 `git merge --ff-only <tag>` 和 `./app/build.sh`：重新编译、安装，然后自动重启 Hearth（后台桥也会重启）。整个过程大约一两分钟。
+- **出问题时**：日志在 `~/Library/Application Support/Hearth/update.log`。更新失败时，面板和设置里会显示原因（如果 Hearth 被重启了，下次启动时显示）。也可以随时在源码目录里手动 `git pull && ./app/build.sh`。
+- 如果源码目录放在「桌面」或「文稿」里，第一次检查更新时系统会问 Hearth 能否访问这个文件夹，需要允许。
+- 配置、配对密钥和日志在更新时都不会被改动。
+
 ## 排错
 
 | 现象 | 原因 / 解决 |
@@ -91,12 +106,17 @@ app/                    SwiftUI 菜单栏 App
   HearthGlyph.swift     标志图形（App 图标和菜单栏图标共用）
   make_icon.swift       生成 App 图标
   build.sh              编译、签名、安装、准备运行目录
+  Updater.swift         检查更新、一键更新
+  stamp-version.sh      把版本号写进 Info.plist（build.sh 调用）
 bridge/
   hearth_bridge.py      后台桥：巴法云 MQTT ↔ 设备
   devices/lgtv.py       LG webOS 电视控制（SSAP + Wake-on-LAN）
 scripts/
   create-signing-identity.sh
+  update.sh             检查更新 / 一键更新（App 调用，也可以单独跑）
+  test-update.sh        update.sh 的离线测试
 config.example.json
+VERSION                 版本号
 ```
 
 开发备注：只用命令行工具链编译时没有 SwiftUI 的宏插件，所以视图里用 `@StateObject` + `ObservableObject`，没有用 `@State`。

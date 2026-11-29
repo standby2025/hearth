@@ -12,6 +12,28 @@ let runtimeDir = FileManager.default.homeDirectoryForCurrentUser
 let configURL = runtimeDir.appendingPathComponent("config.json")
 let bridgeConfigErrorExit: Int32 = 3
 
+/// 编译时由 build.sh 写进 Info.plist 的版本信息（见 app/stamp-version.sh）
+struct AppVersion {
+    let version: String  // VERSION 文件，如 0.1.0
+    let build: String    // git rev-list --count HEAD
+    let commit: String   // 短 hash，可能带 -dirty
+
+    static let current: AppVersion = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        func value(_ key: String) -> String {
+            let s = (info[key] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            return s.isEmpty ? "unknown" : s
+        }
+        return AppVersion(version: value("CFBundleShortVersionString"), build: value("CFBundleVersion"),
+                          commit: value("HearthGitCommit"))
+    }()
+
+    /// 版本 0.1.0 (42 · abc1234)
+    var full: String { "版本 \(version) (\(build) · \(commit))" }
+    /// Hearth 0.1.0 · abc1234
+    var short: String { "Hearth \(version) · \(commit)" }
+}
+
 // MARK: - Config
 
 struct HearthConfig: Codable, Equatable {
@@ -273,12 +295,12 @@ final class Hub: ObservableObject {
         }
     }
 
-    private func append(source: String, text: String, ok: Bool?) {
+    func append(source: String, text: String, ok: Bool?) {
         log.insert(LogEntry(date: Date(), source: source, text: text, ok: ok), at: 0)
         if log.count > 30 { log.removeLast(log.count - 30) }
     }
 
-    private func notify(title: String, body: String) {
+    func notify(title: String, body: String) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -294,7 +316,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        Task { @MainActor in Hub.shared.start() }
+        Task { @MainActor in
+            Hub.shared.start()
+            Updater.shared.start()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -317,14 +342,14 @@ struct HearthApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            DashboardView().environmentObject(hub)
+            DashboardView().environmentObject(hub).environmentObject(Updater.shared)
         } label: {
             Image(nsImage: menuBarGlyph).opacity(hub.voiceConnected ? 1 : 0.45)
         }
         .menuBarExtraStyle(.window)
 
         Window("Hearth 设置", id: "settings") {
-            SettingsView().environmentObject(hub)
+            SettingsView().environmentObject(hub).environmentObject(Updater.shared)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)  // 开机/登录启动时不要自己弹出来
@@ -364,6 +389,7 @@ struct DashboardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
             }
+            UpdateBanner()
             if let tv = hub.config.tv { TVCard(device: tv) }
             recent
             Divider()
@@ -375,6 +401,12 @@ struct DashboardView: View {
                     .buttonStyle(.borderless)
             }
             .font(.callout)
+            Text(AppVersion.current.short)
+                .font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, -8)
+                .help(AppVersion.current.full)
+                .textSelection(.enabled)
         }
         .padding(16)
         .frame(width: 344)
@@ -408,6 +440,51 @@ struct DashboardView: View {
                 ForEach(hub.log.prefix(6)) { e in LogRow(entry: e) }
             }
         }
+    }
+}
+
+/// 面板里的更新提示：有新版本 / 正在更新 / 拒绝或失败的原因。不会自动安装
+struct UpdateBanner: View {
+    @EnvironmentObject var updater: Updater
+
+    var body: some View {
+        if let r = updater.updating {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("正在更新到 \(r.version)…").font(.caption.weight(.semibold))
+                    Text("要重新编译，大约一两分钟；完成后 Hearth 会自动重启").font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .bannerStyle(Color.accentColor)
+        } else if let p = updater.problem {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(p).font(.caption).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("知道了") { updater.dismissProblem() }.controlSize(.small)
+            }
+            .bannerStyle(.orange)
+        } else if let r = updater.available {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.accentColor)
+                Text("有新版本 \(r.version)").font(.callout.weight(.semibold))
+                Spacer(minLength: 0)
+                Button("更新") { Task { await updater.update() } }
+                    .controlSize(.small)
+                    .help("在源码目录里快进到 \(r.tag)，再运行 app/build.sh 重新编译、安装并重启 Hearth")
+            }
+            .bannerStyle(Color.accentColor)
+        }
+    }
+}
+
+extension View {
+    func bannerStyle(_ color: Color) -> some View {
+        padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.12)))
     }
 }
 
@@ -543,6 +620,7 @@ final class SettingsModel: ObservableObject {
 
 struct SettingsView: View {
     @EnvironmentObject var hub: Hub
+    @EnvironmentObject var updater: Updater
     @StateObject private var m = SettingsModel()
 
     var body: some View {
@@ -608,6 +686,33 @@ struct SettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+
+                Section {
+                    LabeledContent("Hearth") {
+                        Text(AppVersion.current.full).monospacedDigit().textSelection(.enabled)
+                    }
+                    Toggle("自动检查更新（启动时和每 24 小时）", isOn: $updater.autoCheck)
+                    LabeledContent("更新") {
+                        HStack(spacing: 8) {
+                            if updater.checking || updater.updating != nil { ProgressView().controlSize(.small) }
+                            Text(updateStatusText).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Button("检查更新") { Task { await updater.check(manual: true) } }
+                                .disabled(updater.checking || updater.updating != nil)
+                            if let r = updater.available, updater.updating == nil {
+                                Button("更新到 \(r.version)") { Task { await updater.update() } }
+                            }
+                        }
+                    }
+                    if let p = updater.problem {
+                        Label(p, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                } header: {
+                    Text("关于")
+                } footer: {
+                    Text("更新会在源码目录（\(updater.sourcePath ?? "未知")）里快进到新的版本 tag，再运行 app/build.sh 重新编译、安装并重启 Hearth；不会自动安装。源码目录有未提交的改动、不在 main 分支或不能快进时会拒绝。日志在运行目录的 update.log。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             .formStyle(.grouped)
             .id(m.formID)
@@ -631,6 +736,16 @@ struct SettingsView: View {
         .frame(width: 520, height: 620)
         .onAppear { reset() }
         .task(id: m.draft.bemfa.uid) { await loadNicknames() }
+    }
+
+    private var updateStatusText: String {
+        if let r = updater.updating { return "正在更新到 \(r.version)…" }
+        if updater.checking { return "正在检查…" }
+        var text = updater.checkResult ?? "还没有检查过"
+        if let d = updater.lastChecked {
+            text += " · " + d.formatted(.dateTime.month().day().hour().minute())
+        }
+        return text
     }
 
     private func reset() {
